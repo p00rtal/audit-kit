@@ -1,0 +1,91 @@
+# Foundry configuration of the STARK verifier audit kit. The compiler settings are the p00rtal
+# repository's (contracts/foundry.toml there): solc 0.8.33, EVM cancun, optimizer 200 runs, via-IR,
+# the generated Poseidon2 hasher compiled without via-IR. Profiles and file permissions are cut down
+# to the kit's files.
+#
+# MEMORY: the via-IR compile of PoolStarkVerifierP2 (and of the degree-4 PoolStarkVerifier) holds
+# about 8.5-9.5 GB in one solc process. Use a machine with 12 GB of RAM or more for the p2 and
+# p2split profiles, one build at a time. The default profile compiles everything, both pool
+# verifiers included: prefer p2 + p2split. The `light` profile never compiles them.
+
+[profile.default]
+src = "src"
+test = "test"
+script = "script"
+out = "out"
+libs = ["lib"]
+solc = "0.8.33"
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 200
+via_ir = true
+fs_permissions = [
+  # Proofs and corpora made by crates/p00r-stark and crates/p00r-pool-stark.
+  { access = "read", path = "./test/fixtures/stark" },
+  # The P2 differential's Solidity verdicts, one line a case (PoolVerifierDifferentialP2.t.sol),
+  # and the split's (test/p2split/P2SplitDifferential.t.sol): compared with the Rust verdicts by
+  # `verdiff` (crates/p00r-pool-stark/src/bin/verdiff.rs).
+  { access = "write", path = "./out/verdiff-p2-sol.tsv" },
+  { access = "write", path = "./out/verdiff-p2-split-sol.tsv" },
+  # The split p00l's test deploys the hasher from its artifact (built by the p2split profile).
+  { access = "read", path = "./out/p2split-build/Poseidon2BB24Hasher.sol" },
+  # The deploy scripts' output JSON (in-process simulation writes to out/deploy).
+  { access = "write", path = "./deployments" },
+  { access = "read-write", path = "./out/deploy" },
+]
+# The generated Poseidon2 hasher is 4,000 lines of unrolled Yul: compiled without the IR pipeline.
+additional_compiler_profiles = [{ name = "legacy", via_ir = false }]
+compilation_restrictions = [{ paths = "src/private/v2/Poseidon2BB24Hasher.sol", via_ir = false }]
+remappings = [
+  "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
+  "forge-std/=lib/forge-std/src/",
+]
+
+[fuzz]
+runs = 512
+
+[invariant]
+runs = 128
+depth = 64
+fail_on_revert = false
+
+# The P2 verifier, its tests and its deploy script (test/stark, script): never the degree-4 pool
+# verifier, the p00l or test/p2split. Heavy: one ~9 GB solc, >= 12 GB of RAM.
+#   FOUNDRY_PROFILE=p2 forge test
+[profile.p2]
+out = "out/p2"
+cache_path = "cache/p2"
+skip = [
+  "**/src/stark/PoolStarkVerifier.sol",
+  "**/p2split/**",
+  "**/private/**",
+  "**/TestAsset*",
+]
+
+# The P2 two-transaction split: compiles only test/p2split and what it imports
+# (PoolStarkVerifierP2, PrivatePoolV2Split, the hasher). Heavy: >= 12 GB of RAM.
+#   FOUNDRY_PROFILE=p2split forge build && FOUNDRY_PROFILE=p2split forge test
+[profile.p2split]
+src = "test/p2split"
+test = "test/p2split"
+script = "test/p2split"
+out = "out/p2split-build"
+cache_path = "cache/p2split"
+additional_compiler_profiles = [{ name = "legacy", via_ir = false }]
+compilation_restrictions = [{ paths = "src/private/v2/Poseidon2BB24Hasher.sol", via_ir = false }]
+
+# Small machines: the field library tests and the degree-4 Fibonacci STARK verifier (the PQ9 base
+# StarkVerifier5 was derived from), never the pool verifiers or the p00l. About 2-3 GB of RAM.
+#   FOUNDRY_PROFILE=light forge test
+[profile.light]
+out = "out/light"
+cache_path = "cache/light"
+skip = [
+  "**/PoolStarkVerifier*",
+  "**/PoolVerifierDifferential*",
+  "**/StarkVerifier5*",
+  "**/p2split/**",
+  "**/private/**",
+  "**/TestAsset*",
+  "**/DeployPoolStarkVerifierP2*",
+]

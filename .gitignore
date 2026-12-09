@@ -1,0 +1,7 @@
+# Build output
+contracts/out/
+contracts/cache/
+contracts/deployments/
+crates/*/target/
+# Fetched dependencies (see README.md: forge install at the pinned commits)
+contracts/lib/
